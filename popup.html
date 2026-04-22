@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Regret Meter</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+
+  <!-- ─── PROFILE SETUP SCREEN ─────────────────────────────────────── -->
+  <div id="screen-setup" class="screen active">
+    <div class="header">
+      <div class="logo">🧠</div>
+      <h1>Regret Meter</h1>
+      <p class="subtitle">Tell us about yourself so we can predict purchase regret</p>
+    </div>
+
+    <form id="profile-form" novalidate>
+      <div class="field">
+        <label for="age">Your Age</label>
+        <input type="number" id="age" placeholder="e.g. 24" min="13" max="100" required />
+      </div>
+
+      <div class="field">
+        <label for="income">Monthly Income / Pocket Money (₹ or $)</label>
+        <input type="number" id="income" placeholder="e.g. 30000" min="1" required />
+        <span class="hint">Salary + any allowance combined</span>
+      </div>
+
+      <div class="field">
+        <label for="regret-item">Last Purchase You Regretted</label>
+        <input type="text" id="regret-item" placeholder="e.g. Wireless earbuds" maxlength="80" required />
+      </div>
+
+      <div class="field">
+        <label for="regret-cost">Cost of That Regrettable Purchase</label>
+        <input type="number" id="regret-cost" placeholder="e.g. 4999" min="1" required />
+      </div>
+
+      <button type="submit" class="btn-primary" id="save-profile">
+        Save Profile &amp; Analyse
+      </button>
+    </form>
+  </div>
+
+  <!-- ─── ANALYSIS SCREEN ───────────────────────────────────────────── -->
+  <div id="screen-analysis" class="screen">
+
+    <div class="top-bar">
+      <span class="logo-small">🧠 Regret Meter</span>
+      <button id="edit-profile" class="btn-icon" title="Edit profile">✏️</button>
+    </div>
+
+    <!-- Detected price banner -->
+    <div id="price-banner" class="price-banner hidden">
+      <span class="price-label">Detected Price</span>
+      <span id="detected-price" class="price-value">—</span>
+    </div>
+
+    <div id="no-price-banner" class="no-price-banner hidden">
+      <span>⚠️ No product price detected on this page.</span>
+      <div class="field manual-price-row">
+        <input type="number" id="manual-price" placeholder="Enter price manually" min="1" />
+        <button id="use-manual-price" class="btn-sm">Analyse</button>
+      </div>
+    </div>
+
+    <!-- Gauge -->
+    <div class="gauge-wrap">
+      <svg id="gauge-svg" viewBox="0 0 200 120" xmlns="http://www.w3.org/2000/svg">
+        <!-- Track arc (background) -->
+        <path id="gauge-track" d="M 20 100 A 80 80 0 0 1 180 100" fill="none" stroke="#2a2a3d" stroke-width="18" stroke-linecap="round"/>
+        <!-- Value arc -->
+        <path id="gauge-fill" d="M 20 100 A 80 80 0 0 1 180 100" fill="none" stroke="#22c55e" stroke-width="18" stroke-linecap="round"
+              stroke-dasharray="0 251.2" />
+        <!-- Needle -->
+        <g id="gauge-needle" transform="rotate(-90, 100, 100)">
+          <line x1="100" y1="100" x2="100" y2="32" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>
+          <circle cx="100" cy="100" r="5" fill="#fff"/>
+        </g>
+        <!-- Score text -->
+        <text id="gauge-score" x="100" y="88" text-anchor="middle" font-size="28" font-weight="700" fill="#fff">0</text>
+        <text x="100" y="104" text-anchor="middle" font-size="9" fill="#8888aa">REGRET SCORE</text>
+      </svg>
+
+      <div id="verdict" class="verdict">—</div>
+    </div>
+
+    <!-- Breakdown cards -->
+    <div class="breakdown">
+      <div class="breakdown-title">Score Breakdown</div>
+      <div class="breakdown-grid">
+        <div class="bcard" id="bc-affordability">
+          <div class="bcard-label">Affordability</div>
+          <div class="bcard-bar-wrap"><div class="bcard-bar" id="bar-affordability"></div></div>
+          <div class="bcard-value" id="val-affordability">—</div>
+        </div>
+        <div class="bcard" id="bc-pattern">
+          <div class="bcard-label">Spend Pattern</div>
+          <div class="bcard-bar-wrap"><div class="bcard-bar" id="bar-pattern"></div></div>
+          <div class="bcard-value" id="val-pattern">—</div>
+        </div>
+        <div class="bcard" id="bc-age">
+          <div class="bcard-label">Age Factor</div>
+          <div class="bcard-bar-wrap"><div class="bcard-bar" id="bar-age"></div></div>
+          <div class="bcard-value" id="val-age">—</div>
+        </div>
+        <div class="bcard" id="bc-absolute">
+          <div class="bcard-label">Price Level</div>
+          <div class="bcard-bar-wrap"><div class="bcard-bar" id="bar-absolute"></div></div>
+          <div class="bcard-value" id="val-absolute">—</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tips -->
+    <div id="tip-box" class="tip-box hidden">
+      <div class="tip-icon">💡</div>
+      <div id="tip-text" class="tip-text"></div>
+    </div>
+
+    <!-- Analyse button (shown when price is entered manually) -->
+    <div class="footer-actions">
+      <button id="reset-analysis" class="btn-ghost">↩ Analyse another</button>
+    </div>
+
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
