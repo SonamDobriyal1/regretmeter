@@ -11,7 +11,7 @@
   <!-- ─── PROFILE SETUP SCREEN ─────────────────────────────────────── -->
   <div id="screen-setup" class="screen active">
     <div class="header">
-      <div class="logo">🧠</div>
+      <img src="icons/icon128.png" class="logo-img" alt="Regret Meter" />
       <h1>Regret Meter</h1>
       <p class="subtitle">Tell us about yourself so we can predict purchase regret</p>
     </div>
@@ -23,8 +23,19 @@
       </div>
 
       <div class="field">
-        <label for="income">Monthly Income / Pocket Money (₹ or $)</label>
-        <input type="number" id="income" placeholder="e.g. 30000" min="1" required />
+        <label>Currency</label>
+        <div class="currency-toggle">
+          <button type="button" class="currency-btn active" data-currency="INR">₹ INR</button>
+          <button type="button" class="currency-btn" data-currency="USD">$ USD</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="income">Monthly Income / Pocket Money</label>
+        <div class="input-wrap">
+          <span class="input-icon" id="income-icon">₹</span>
+          <input type="number" id="income" placeholder="e.g. 30000" min="1" required />
+        </div>
         <span class="hint">Salary + any allowance combined</span>
       </div>
 
@@ -35,11 +46,15 @@
 
       <div class="field">
         <label for="regret-cost">Cost of That Regrettable Purchase</label>
-        <input type="number" id="regret-cost" placeholder="e.g. 4999" min="1" required />
+        <div class="input-wrap">
+          <span class="input-icon" id="regret-cost-icon">₹</span>
+          <input type="number" id="regret-cost" placeholder="e.g. 4999" min="1" required />
+        </div>
       </div>
 
       <button type="submit" class="btn-primary" id="save-profile">
-        Save Profile &amp; Analyse
+        <span>Save Profile &amp; Analyse</span>
+        <span class="btn-arrow">→</span>
       </button>
     </form>
   </div>
@@ -48,18 +63,24 @@
   <div id="screen-analysis" class="screen">
 
     <div class="top-bar">
-      <span class="logo-small">🧠 Regret Meter</span>
+      <div class="top-bar-brand">
+        <img src="icons/icon48.png" class="top-bar-logo" alt="" />
+        <span class="logo-small">Regret Meter</span>
+      </div>
       <button id="edit-profile" class="btn-icon" title="Edit profile">✏️</button>
     </div>
 
     <!-- Detected price banner -->
     <div id="price-banner" class="price-banner hidden">
-      <span class="price-label">Detected Price</span>
-      <span id="detected-price" class="price-value">—</span>
+      <div>
+        <div class="price-label">Detected Price</div>
+        <span id="detected-price" class="price-value">—</span>
+      </div>
+      <div class="price-tag-badge">Product</div>
     </div>
 
     <div id="no-price-banner" class="no-price-banner hidden">
-      <span>⚠️ No product price detected on this page.</span>
+      <span>No product price detected on this page.</span>
       <div class="field manual-price-row">
         <input type="number" id="manual-price" placeholder="Enter price manually" min="1" />
         <button id="use-manual-price" class="btn-sm">Analyse</button>
@@ -69,19 +90,21 @@
     <!-- Gauge -->
     <div class="gauge-wrap">
       <svg id="gauge-svg" viewBox="0 0 200 120" xmlns="http://www.w3.org/2000/svg">
-        <!-- Track arc (background) -->
-        <path id="gauge-track" d="M 20 100 A 80 80 0 0 1 180 100" fill="none" stroke="#2a2a3d" stroke-width="18" stroke-linecap="round"/>
+        <!-- Track arc -->
+        <path id="gauge-track" d="M 20 100 A 80 80 0 0 1 180 100" fill="none" stroke="#ebebf5" stroke-width="16" stroke-linecap="round"/>
         <!-- Value arc -->
-        <path id="gauge-fill" d="M 20 100 A 80 80 0 0 1 180 100" fill="none" stroke="#22c55e" stroke-width="18" stroke-linecap="round"
+        <path id="gauge-fill" d="M 20 100 A 80 80 0 0 1 180 100" fill="none" stroke="#22c55e" stroke-width="16" stroke-linecap="round"
               stroke-dasharray="0 251.2" />
+        <!-- Center hub -->
+        <circle cx="100" cy="100" r="6" fill="#ffffff" stroke="#ddddf0" stroke-width="2"/>
         <!-- Needle -->
         <g id="gauge-needle" transform="rotate(-90, 100, 100)">
-          <line x1="100" y1="100" x2="100" y2="32" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>
-          <circle cx="100" cy="100" r="5" fill="#fff"/>
+          <line x1="100" y1="100" x2="100" y2="32" stroke="#4a4a6a" stroke-width="2" stroke-linecap="round"/>
+          <circle cx="100" cy="100" r="3.5" fill="#4a4a6a"/>
         </g>
         <!-- Score text -->
-        <text id="gauge-score" x="100" y="88" text-anchor="middle" font-size="28" font-weight="700" fill="#fff">0</text>
-        <text x="100" y="104" text-anchor="middle" font-size="9" fill="#8888aa">REGRET SCORE</text>
+        <text id="gauge-score" x="100" y="85" text-anchor="middle" font-size="28" font-weight="800" fill="#18182e">0</text>
+        <text x="100" y="99" text-anchor="middle" font-size="8" fill="#aaaacc" letter-spacing="1.2">REGRET SCORE</text>
       </svg>
 
       <div id="verdict" class="verdict">—</div>
@@ -111,16 +134,34 @@
           <div class="bcard-bar-wrap"><div class="bcard-bar" id="bar-absolute"></div></div>
           <div class="bcard-value" id="val-absolute">—</div>
         </div>
+
+        <!-- Reviews — full-width card -->
+        <div class="bcard bcard-full" id="bc-reviews">
+          <div class="bcard-top-row">
+            <div class="bcard-label">Reviews &amp; Ratings</div>
+            <div id="review-stars" class="review-stars">—</div>
+          </div>
+          <div class="bcard-bar-wrap"><div class="bcard-bar" id="bar-reviews"></div></div>
+          <div class="bcard-bottom-row">
+            <div class="bcard-value" id="val-reviews">No data yet</div>
+            <div id="review-count" class="review-count"></div>
+          </div>
+        </div>
       </div>
+    </div>
+
+    <!-- Browse history -->
+    <div id="categories-section" class="categories-section hidden">
+      <div class="breakdown-title">Your Browse History</div>
+      <div id="category-list" class="category-list"></div>
     </div>
 
     <!-- Tips -->
     <div id="tip-box" class="tip-box hidden">
-      <div class="tip-icon">💡</div>
       <div id="tip-text" class="tip-text"></div>
     </div>
 
-    <!-- Analyse button (shown when price is entered manually) -->
+    <!-- Footer actions -->
     <div class="footer-actions">
       <button id="reset-analysis" class="btn-ghost">↩ Analyse another</button>
     </div>
