@@ -272,16 +272,19 @@ function setReviewBar(score, rating, reviewCount) {
   const starsEl  = document.getElementById('review-stars');
   const countEl  = document.getElementById('review-count');
 
-  bar.style.width = `${score}%`;
-  bar.className   = `bcard-bar ${barClass(score)}`;
-
   if (rating === null || rating === undefined) {
+    bar.style.width = '0%';
+    bar.className   = 'bcard-bar bar-neutral';
     starsEl.textContent = '—';
     countEl.textContent = '';
     val.textContent     = 'No rating data';
     val.className       = 'bcard-value color-yellow';
     return;
   }
+
+  const ratingPct = clamp((rating / 5) * 100, 0, 100);
+  bar.style.width = `${ratingPct}%`;
+  bar.className   = `bcard-bar ${barClass(score)}`;
 
   starsEl.textContent = renderStars(rating);
   countEl.textContent = reviewCount ? `${reviewCount.toLocaleString()} ratings` : '';

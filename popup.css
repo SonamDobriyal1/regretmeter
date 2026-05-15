@@ -514,6 +514,7 @@ input.error:focus { box-shadow: 0 0 0 3px #fee2e2; }
 .bar-yellow { background: #eab308 !important; }
 .bar-orange { background: #f97316 !important; }
 .bar-red    { background: #ef4444 !important; }
+.bar-neutral { background: #c7c7da !important; }
 
 /* ── Validation shake ─────────────────────────────────────────────── */
 @keyframes shake {
