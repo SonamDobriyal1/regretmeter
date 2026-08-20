@@ -9,30 +9,14 @@ const screenSetup    = document.getElementById('screen-setup');
 const screenAnalysis = document.getElementById('screen-analysis');
 const profileForm    = document.getElementById('profile-form');
 
-// Currency toggle
-const currencyBtns   = document.querySelectorAll('.currency-btn');
-const incomeIcon     = document.getElementById('income-icon');
-const regretCostIcon = document.getElementById('regret-cost-icon');
-let selectedCurrency = 'INR';
-
-currencyBtns.forEach(btn => {
-  btn.addEventListener('click', () => {
-    currencyBtns.forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    selectedCurrency = btn.dataset.currency;
-    const sym = selectedCurrency === 'USD' ? '$' : '₹';
-    incomeIcon.textContent     = sym;
-    regretCostIcon.textContent = sym;
-  });
-});
-
 const priceBanner   = document.getElementById('price-banner');
 const detectedPrice = document.getElementById('detected-price');
 const noPriceBanner = document.getElementById('no-price-banner');
 const manualInput   = document.getElementById('manual-price');
 const manualBtn     = document.getElementById('use-manual-price');
 const editBtn       = document.getElementById('edit-profile');
-const resetBtn      = document.getElementById('reset-analysis');
+const inrConversionNotice = document.getElementById('inr-conversion-notice');
+const inrConversionDetail = document.getElementById('inr-conversion-detail');
 
 const gaugeFill  = document.getElementById('gauge-fill');
 const gaugeNeedle = document.getElementById('gauge-needle');
@@ -43,6 +27,7 @@ const tipText     = document.getElementById('tip-text');
 
 // Gauge arc total length for a half-circle of radius 80
 const GAUGE_ARC_LENGTH = Math.PI * 80; // ≈ 251.3
+const INR_TO_USD = 1 / 83;
 
 // ── Utility: show/hide screens ────────────────────────────────────────
 function showScreen(id) {
@@ -130,13 +115,13 @@ function calcRegretScore({ age, income, regretCost, price, rating, regretItem, c
   else if (ageNum < 50) ageScore = 28;
   else                  ageScore = 18;
 
-  // 4. Absolute price level
+  // 4. Absolute price level (USD thresholds)
   let absScore;
-  if      (price < 500)   absScore = 8;
-  else if (price < 2000)  absScore = 22;
-  else if (price < 10000) absScore = 42;
-  else if (price < 30000) absScore = 62;
-  else if (price < 75000) absScore = 78;
+  if      (price < 15)    absScore = 8;
+  else if (price < 50)    absScore = 22;
+  else if (price < 150)   absScore = 42;
+  else if (price < 400)   absScore = 62;
+  else if (price < 1000)  absScore = 78;
   else                    absScore = 92;
 
   // 5. Review / rating score (lower score = better product = less regret)
@@ -177,9 +162,9 @@ function getVerdict(score) {
 }
 
 // ── Generate tip text ─────────────────────────────────────────────────
-function getTip({ score, affordPct, patternScore, age, price, income, currency, rating, regretItem, categoryMatchBoost }) {
+function getTip({ score, affordPct, patternScore, age, price, income, rating, regretItem, categoryMatchBoost }) {
   const monthsToSave = Math.ceil(price / income);
-  const priceStr     = formatCurrency(price, currency);
+  const priceStr     = formatCurrency(price);
   const ratingNote   = (rating && rating >= 4.0) ? ` (well-reviewed at ${rating.toFixed(1)}★)` : '';
   const repeatNote   = (categoryMatchBoost && regretItem)
     ? ` You previously regretted buying "${regretItem}" — this looks like a similar purchase.`
@@ -231,7 +216,7 @@ function animateGauge(score) {
 //  RENDER FULL ANALYSIS
 // ══════════════════════════════════════════════════════════════════════
 function renderAnalysis(profile, price, rating, reviewCount, category) {
-  const { age, income, regretCost, currency, regretItem } = profile;
+  const { age, income, regretCost, regretItem } = profile;
   const scores = calcRegretScore({ age, income, regretCost, price, rating, regretItem, category });
   const { overall, affordScore, patternScore, ageScore, absScore, reviewScore, categoryMatchBoost } = scores;
   const affordPct = price / income;
@@ -244,7 +229,7 @@ function renderAnalysis(profile, price, rating, reviewCount, category) {
   setBar('absolute',      absScore);
   setReviewBar(reviewScore, rating, reviewCount);
 
-  const tipMsg = getTip({ score: overall, affordPct, patternScore, age, price, income, currency, rating, regretItem, categoryMatchBoost });
+  const tipMsg = getTip({ score: overall, affordPct, patternScore, age, price, income, rating, regretItem, categoryMatchBoost });
   tipText.textContent = tipMsg;
   tipBox.classList.remove('hidden');
 }
@@ -348,13 +333,6 @@ function populateForm(profile) {
   document.getElementById('income').value      = profile.income     || '';
   document.getElementById('regret-item').value = profile.regretItem || '';
   document.getElementById('regret-cost').value = profile.regretCost || '';
-
-  const saved = profile.currency || 'INR';
-  selectedCurrency           = saved;
-  const sym                  = saved === 'USD' ? '$' : '₹';
-  incomeIcon.textContent     = sym;
-  regretCostIcon.textContent = sym;
-  currencyBtns.forEach(b => b.classList.toggle('active', b.dataset.currency === saved));
 }
 
 // ── Form validation ───────────────────────────────────────────────────
@@ -380,13 +358,18 @@ function validateForm() {
 function detectProductInfo(cb) {
   chrome.tabs.query({ active: true, currentWindow: true }, tabs => {
     const tab = tabs[0];
-    const empty = { price: null, rating: null, reviewCount: null, category: null };
+    const empty = { price: null, rawPrice: null, currency: null, rating: null, reviewCount: null, category: null };
     if (!tab || !tab.id) return cb(empty);
 
     chrome.tabs.sendMessage(tab.id, { action: 'GET_PRICE' }, response => {
       if (chrome.runtime.lastError) return cb(empty);
+      const rawPrice = response?.price ?? null;
+      const currency = response?.currency ?? null;
+      const usdPrice = normalizePriceToUsd(rawPrice, currency);
       cb({
-        price:       response?.price       ?? null,
+        price:       usdPrice,
+        rawPrice,
+        currency,
         rating:      response?.rating      ?? null,
         reviewCount: response?.reviewCount ?? null,
         category:    response?.category    ?? null,
@@ -395,22 +378,38 @@ function detectProductInfo(cb) {
   });
 }
 
+function showInrConversionNotice(rawPrice, usdPrice) {
+  inrConversionDetail.textContent = ` (${formatInr(rawPrice)} → ${formatCurrency(usdPrice)})`;
+  inrConversionNotice.classList.remove('hidden');
+}
+
+function hideInrConversionNotice() {
+  inrConversionNotice.classList.add('hidden');
+  inrConversionDetail.textContent = '';
+}
+
 // ── Show analysis screen ──────────────────────────────────────────────
 function showAnalysis(profile, info) {
-  const { price, rating, reviewCount, category } = info;
+  const { price, rawPrice, currency, rating, reviewCount, category } = info;
   showScreen('screen-analysis');
 
   if (category) saveCategory(category);
   renderTopCategories();
 
   if (price && price > 0) {
-    detectedPrice.textContent = formatCurrency(price, profile.currency);
+    detectedPrice.textContent = formatCurrency(price);
     priceBanner.classList.remove('hidden');
     noPriceBanner.classList.add('hidden');
+    if (currency === 'INR' && rawPrice) {
+      showInrConversionNotice(rawPrice, price);
+    } else {
+      hideInrConversionNotice();
+    }
     renderAnalysis(profile, price, rating, reviewCount, category);
   } else {
     priceBanner.classList.add('hidden');
     noPriceBanner.classList.remove('hidden');
+    hideInrConversionNotice();
     animateGauge(0);
     setReviewBar(50, null, null);
     tipBox.classList.add('hidden');
@@ -419,10 +418,17 @@ function showAnalysis(profile, info) {
   }
 }
 
-function formatCurrency(n, currency) {
-  if (currency === 'USD') {
-    return `$${n.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
-  }
+function normalizePriceToUsd(price, currency) {
+  if (!price || price <= 0) return null;
+  if (currency === 'INR') return Math.round(price * INR_TO_USD * 100) / 100;
+  return price;
+}
+
+function formatCurrency(n) {
+  return `$${n.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+}
+
+function formatInr(n) {
   return `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 }
 
@@ -439,7 +445,6 @@ profileForm.addEventListener('submit', e => {
     income:     parseFloat(document.getElementById('income').value),
     regretItem: document.getElementById('regret-item').value.trim(),
     regretCost: parseFloat(document.getElementById('regret-cost').value),
-    currency:   selectedCurrency,
   };
 
   saveProfile(profile, () => {
@@ -463,17 +468,11 @@ manualBtn.addEventListener('click', () => {
   }
   loadProfile(profile => {
     if (!profile) return;
-    detectedPrice.textContent = formatCurrency(val, profile.currency);
+    detectedPrice.textContent = formatCurrency(val);
     priceBanner.classList.remove('hidden');
     noPriceBanner.classList.add('hidden');
+    hideInrConversionNotice();
     renderAnalysis(profile, val, null, null, null);
-  });
-});
-
-resetBtn.addEventListener('click', () => {
-  loadProfile(profile => {
-    if (!profile) { showScreen('screen-setup'); return; }
-    detectProductInfo(info => showAnalysis(profile, info));
   });
 });
 

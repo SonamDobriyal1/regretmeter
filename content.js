@@ -8,7 +8,7 @@
   'use strict';
 
   // ── Cache so we only parse the DOM once per page load ────────────────
-  let cachedPrice    = null;
+  let cachedPriceResult = undefined; // { price, currency } | { price: null, currency: null }
   let cachedRating   = undefined;  // undefined = not yet detected
   let cachedCount    = undefined;
   let cachedCategory = undefined;
@@ -118,13 +118,67 @@
   // ════════════════════════════════════════════════════════════════════
   //  PRICE PARSING
   // ════════════════════════════════════════════════════════════════════
-  function parsePrice(text) {
+  const RUPEE_MARKERS = /₹|\u20B9|(?:Rs\.?\s*)|INR\s*/gi;
+  const PRICE_PATTERNS = [
+    /(?:₹|\u20B9|Rs\.?\s*|INR\s*)\s*[\d,]+(?:\.\d{1,2})?/gi,
+    /[\d,]+(?:\.\d{1,2})?\s*(?:₹|\u20B9|Rs\.?)/gi,
+    /[$€£¥]\s*[\d,]+(?:\.\d{1,2})?/gi,
+  ];
+
+  function parsePriceText(text) {
     if (!text) return null;
-    const cleaned = text.replace(/[₹$€£¥₩₽＄]/g, '').replace(/,/g, '').replace(/\s+/g, '').trim();
+    const cleaned = String(text)
+      .replace(RUPEE_MARKERS, '')
+      .replace(/[$€£¥₩₽＄]|USD\s*|EUR\s*|GBP\s*/gi, '')
+      .replace(/,/g, '')
+      .replace(/\s+/g, '')
+      .trim();
     const match = cleaned.match(/\d+(\.\d+)?/);
     if (!match) return null;
     const val = parseFloat(match[0]);
     return isNaN(val) || val <= 0 ? null : val;
+  }
+
+  function detectCurrencyFromText(text) {
+    if (!text) return null;
+    if (/₹|\u20B9|(?:Rs\.?\s)|INR/i.test(text)) return 'INR';
+    if (/\$|USD/i.test(text)) return 'USD';
+    if (/€|EUR/i.test(text)) return 'EUR';
+    if (/£|GBP/i.test(text)) return 'GBP';
+    return null;
+  }
+
+  function guessCurrencyFromHost() {
+    const host = window.location.hostname;
+    if (/amazon\.in|flipkart|myntra|snapdeal|meesho|ajio|croma|nykaa|paytm|jiomart|bigbasket|tatacliq/i.test(host)) {
+      return 'INR';
+    }
+    return 'USD';
+  }
+
+  function priceResult(price, rawText) {
+    if (!price || price <= 1) return null;
+    return {
+      price,
+      currency: detectCurrencyFromText(rawText) || guessCurrencyFromHost(),
+    };
+  }
+
+  function extractPriceFromElement(el) {
+    if (!el) return null;
+    const sources = [
+      el.getAttribute('content'),
+      el.getAttribute('data-price'),
+      el.getAttribute('aria-label'),
+      el.textContent,
+    ].filter(Boolean);
+
+    for (const raw of sources) {
+      const price = parsePriceText(raw);
+      const result = priceResult(price, raw);
+      if (result) return result;
+    }
+    return null;
   }
 
   function trySelectors(selectors) {
@@ -132,9 +186,8 @@
       try {
         const el = document.querySelector(sel);
         if (!el) continue;
-        const raw = el.getAttribute('content') || el.getAttribute('data-price') || el.textContent;
-        const price = parsePrice(raw);
-        if (price && price > 1) return price;
+        const result = extractPriceFromElement(el);
+        if (result) return result;
       } catch (_) {}
     }
     return null;
@@ -151,8 +204,14 @@
           if (!schema) continue;
           const types = Array.isArray(schema) ? schema : [schema];
           if (types.some(t => /product|offer/i.test(t))) {
-            const price = entry.offers?.price ?? entry.price;
-            if (price) return parseFloat(price);
+            const offers = entry.offers;
+            const offer = Array.isArray(offers) ? offers[0] : offers;
+            const rawPrice = offer?.price ?? entry.price;
+            if (rawPrice == null) continue;
+            const price = parseFloat(rawPrice);
+            const currency = offer?.priceCurrency || entry.priceCurrency || guessCurrencyFromHost();
+            const result = priceResult(price, `${currency} ${rawPrice}`);
+            if (result) return result;
           }
         }
       } catch (_) {}
@@ -169,33 +228,72 @@
     for (const sel of selectors) {
       const el = document.querySelector(sel);
       if (el) {
-        const price = parsePrice(el.getAttribute('content'));
-        if (price) return price;
+        const raw = el.getAttribute('content') || '';
+        const price = parsePriceText(raw);
+        const result = priceResult(price, raw);
+        if (result) return result;
       }
     }
     return null;
   }
 
   function tryTextScan() {
-    const CURRENCY_RE = /[₹$€£¥]\s*[\d,]+(\.\d{1,2})?/g;
-    const candidates  = document.querySelectorAll('span, div, p, strong, b, h1, h2, h3');
-    const prices      = [];
+    const hits = [];
+    const candidates = document.querySelectorAll(
+      'span, div, p, strong, b, h1, h2, h3, [class*="price"], [class*="Price"], .a-offscreen, [itemprop="price"]'
+    );
+
     for (const el of candidates) {
-      if (!el.offsetParent) continue;
-      const text = el.textContent.trim();
-      if (text.length > 80) continue;
-      const matches = text.match(CURRENCY_RE);
-      if (matches) {
+      const text = (el.textContent || '').trim();
+      if (!text || text.length > 80) continue;
+
+      for (const re of PRICE_PATTERNS) {
+        re.lastIndex = 0;
+        const matches = text.match(re);
+        if (!matches) continue;
         for (const m of matches) {
-          const p = parsePrice(m);
-          if (p && p > 10) prices.push(p);
+          const price = parsePriceText(m);
+          const result = priceResult(price, m);
+          if (result) hits.push(result);
         }
       }
+
+      // Plain number on Indian shopping sites (no symbol in element)
+      if (/[\d,]{3,}/.test(text) && guessCurrencyFromHost() === 'INR') {
+        const price = parsePriceText(text);
+        const result = priceResult(price, `INR ${text}`);
+        if (result) hits.push(result);
+      }
     }
-    if (!prices.length) return null;
+
+    if (!hits.length) return null;
+
     const freq = {};
-    prices.forEach(p => { freq[p] = (freq[p] || 0) + 1; });
-    return parseFloat(Object.keys(freq).reduce((a, b) => freq[a] > freq[b] ? a : b));
+    hits.forEach(({ price }) => { freq[price] = (freq[price] || 0) + 1; });
+    const bestPrice = parseFloat(Object.keys(freq).reduce((a, b) => freq[a] > freq[b] ? a : b));
+    return hits.find(h => h.price === bestPrice) || hits[0];
+  }
+
+  function tryBodyRegex() {
+    const body = document.body?.innerText || '';
+    if (!body) return null;
+
+    const hits = [];
+    for (const re of PRICE_PATTERNS) {
+      re.lastIndex = 0;
+      let match;
+      while ((match = re.exec(body)) !== null) {
+        const price = parsePriceText(match[0]);
+        const result = priceResult(price, match[0]);
+        if (result) hits.push(result);
+      }
+    }
+
+    if (!hits.length) return null;
+    const freq = {};
+    hits.forEach(({ price }) => { freq[price] = (freq[price] || 0) + 1; });
+    const bestPrice = parseFloat(Object.keys(freq).reduce((a, b) => freq[a] > freq[b] ? a : b));
+    return hits.find(h => h.price === bestPrice) || hits[0];
   }
 
   // ════════════════════════════════════════════════════════════════════
@@ -354,31 +452,26 @@
   //  MAIN DETECTION FUNCTIONS
   // ════════════════════════════════════════════════════════════════════
   function detectPrice() {
-    if (cachedPrice !== null) return cachedPrice;
+    if (cachedPriceResult !== undefined) return cachedPriceResult;
+
     const host = window.location.hostname;
+    let result = null;
 
     for (const rule of PLATFORM_RULES) {
       if (rule.host.test(host)) {
-        const price = trySelectors(rule.selectors);
-        if (price) { cachedPrice = price; return price; }
-        break;
+        result = trySelectors(rule.selectors);
+        if (result) break;
       }
     }
 
-    const generic = trySelectors(GENERIC_SELECTORS);
-    if (generic) { cachedPrice = generic; return generic; }
+    if (!result) result = trySelectors(GENERIC_SELECTORS);
+    if (!result) result = tryJsonLd();
+    if (!result) result = tryMetaTags();
+    if (!result) result = tryTextScan();
+    if (!result) result = tryBodyRegex();
 
-    const jsonLd = tryJsonLd();
-    if (jsonLd) { cachedPrice = jsonLd; return jsonLd; }
-
-    const meta = tryMetaTags();
-    if (meta) { cachedPrice = meta; return meta; }
-
-    const scanned = tryTextScan();
-    if (scanned) { cachedPrice = scanned; return scanned; }
-
-    cachedPrice = null;
-    return null;
+    cachedPriceResult = result || { price: null, currency: null };
+    return cachedPriceResult;
   }
 
   function detectRatingAndCount() {
@@ -415,10 +508,10 @@
   // ════════════════════════════════════════════════════════════════════
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (message.action === 'GET_PRICE') {
-      const price                    = detectPrice();
+      const { price, currency }        = detectPrice();
       const { rating, reviewCount }  = detectRatingAndCount();
       const category                 = detectCategory();
-      sendResponse({ price, rating, reviewCount, category });
+      sendResponse({ price, currency, rating, reviewCount, category });
     }
     return true;
   });

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Regret Meter",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Predicts whether buying a product will lead to regret, based on your financial profile.",
   "permissions": ["storage", "activeTab"],
   "action": {
