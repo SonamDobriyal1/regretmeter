@@ -16,6 +16,7 @@ const manualInput   = document.getElementById('manual-price');
 const manualBtn     = document.getElementById('use-manual-price');
 const editBtn       = document.getElementById('edit-profile');
 const inrConversionNotice = document.getElementById('inr-conversion-notice');
+const inrConversionText   = document.getElementById('inr-conversion-text');
 const inrConversionDetail = document.getElementById('inr-conversion-detail');
 
 const gaugeFill  = document.getElementById('gauge-fill');
@@ -27,7 +28,8 @@ const tipText     = document.getElementById('tip-text');
 
 // Gauge arc total length for a half-circle of radius 80
 const GAUGE_ARC_LENGTH = Math.PI * 80; // ≈ 251.3
-const INR_TO_USD = 1 / 83;
+const INR_PER_USD = 95;
+const INR_TO_USD = 1 / INR_PER_USD;
 
 // ── Utility: show/hide screens ────────────────────────────────────────
 function showScreen(id) {
@@ -379,12 +381,14 @@ function detectProductInfo(cb) {
 }
 
 function showInrConversionNotice(rawPrice, usdPrice) {
+  inrConversionText.textContent = `Price detected in INR. We convert INR to USD (~₹${INR_PER_USD} = $1) before calculating your regret score.`;
   inrConversionDetail.textContent = ` (${formatInr(rawPrice)} → ${formatCurrency(usdPrice)})`;
   inrConversionNotice.classList.remove('hidden');
 }
 
 function hideInrConversionNotice() {
   inrConversionNotice.classList.add('hidden');
+  inrConversionText.textContent = '';
   inrConversionDetail.textContent = '';
 }
 
